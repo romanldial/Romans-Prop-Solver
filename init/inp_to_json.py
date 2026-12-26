@@ -19,13 +19,31 @@ def to_float(text):
     return float(text)
 
 
+# get the elements in a species, like {"C": 1.0, "H": 4.0}
+def parse_elements(info_line):
+    elements = {}
+    for k in range(5):
+        slot = info_line[10 + 8*k : 18 + 8*k]
+        symbol = slot[0:2].strip()
+        if symbol == "":
+            continue
+        elements[symbol] = float(slot[2:8])
+    return elements
+
+
 # parse a species in the inp file based on its formatting
 #
 # Species record in thermo.inp (2 + 3*n_ranges lines):
 #
 #    name line:  first word = name
-#    info line:  [0:2] n_ranges  [50:52] phase  [52:65] molar mass  [65:80] hf298
-#       
+#    info line:  [0:2] n_ranges  [10:50] elements  [50:52] phase  [52:65] molar mass  [65:80] h_ref
+#
+#    elements:   5 slots, 8 chars each:  [0:2] symbol  [2:8] number of atoms
+#
+#    h_ref is the enthalpy (J/mol) at t_ref (K):
+#        n_ranges > 0:   t_ref is 298.15, so h_ref is the heat of formation
+#        n_ranges = 0:   t_ref is on the next line [0:11], and there are no coefficients
+#
 #    per range:
 #        header:   [0:11] t_min  [11:22] t_max
 #        coef1:    a1-a5, 16 chars each
@@ -38,7 +56,9 @@ def parse_species(lines, start):
     n_ranges = int(info_line[0:2])
     phase = int(info_line[50:52])
     molar_mass = float(info_line[52:65])
-    hf298 = float(info_line[65:80])
+    h_ref = float(info_line[65:80])
+    t_ref = 298.15
+    elements = parse_elements(info_line)
     
     ranges = []
     i = start + 2 
@@ -72,13 +92,16 @@ def parse_species(lines, start):
         i = i + 3 
     
     if n_ranges == 0:
+        t_ref = to_float(lines[start + 2][0:11])
         i = start + 3
     
     species = {
         "name": name,
         "phase": phase,
         "molar_mass": molar_mass,
-        "hf298": hf298,
+        "elements": elements,
+        "t_ref": t_ref,
+        "h_ref": h_ref,
         "ranges": ranges,
     }
     return species, i
