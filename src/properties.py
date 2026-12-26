@@ -22,10 +22,20 @@ def get_species(name):
 
 
 # get temp range for a species
+#
+# Many species in thermo.inp start at 300 K, so 298.15 K would be out of range.
+# Those ranges are extended down to 298.15 K (1.85 K below the NASA limit).
 def get_temp_range(species, T):
+    if not species["ranges"]:
+        raise ValueError("N O   C O E F F I C I E N T S   F O R :   " + species["name"]
+                         + "   (only H at " + str(species["t_ref"]) + " K)")
     for rng in species["ranges"]:
         if rng["t_min"] <= T <= rng["t_max"]:
             return rng
+    if 298.15 <= T < 300:
+        for rng in species["ranges"]:
+            if rng["t_min"] == 300 and rng["t_max"] > 300:
+                return rng
     raise ValueError("T E M P  N O T   I N   R A N G E :   " + str(T))
 
         
@@ -41,7 +51,13 @@ def nasa9_cp(species, T):
 
 
 # NASA 9 H Equation J/mol
+#
+# Species with no coefficients (RP-1, O2(L), ...) only have H at one temp, t_ref
 def nasa9_H(species, T):
+    data = get_species(species)
+    if not data["ranges"] and math.isclose(T, data["t_ref"], abs_tol=0.01):
+        return data["h_ref"]
+
     R = 8.314462618 # J/(mol*K)
     rng = get_temp_range(get_species(species), T)
     a1, a2, a3, a4, a5, a6, a7 = rng["a"]
@@ -59,4 +75,3 @@ def nasa9_S(species, T):
     S = ( (-a1 * T**-2 / 2) + (-a2 * T**-1) + (a3 * math.log(T)) + (a4 * T) + (a5 * T**2 / 2) + (a6 * T**3 / 3) + (a7 * T**4 / 4) + rng["b"][1] )* R
 
     return S
-
